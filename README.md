@@ -360,6 +360,20 @@ scripts/            copy-cesium.mjs, copy-havok.mjs, shot.mjs (headless screensh
   to the world it moves (ACMP's word router, or its topic when no rule matches), the world strip shows how much
   market money bears on each world, and **Yes / No: simulate** sends that outcome through the cascade.
   Odds are traders' probabilities, not ACMP's; the cascade stays illustrative. `?markets=1` opens it.
+- **Real world events** (right panel): live Polymarket events by topic (economy, tech, finance, business,
+  environment, geopolitics, science); click one to run it through the ten worlds.
+- **Claude as the prediction engine** (`/api/predict`, `src/lib/claude-engine.ts`): with a Claude key, Claude
+  (1) infers the layers the action directly affects, then (2) analyses each layer's reactions decomposed into
+  1st, 2nd and 3rd-order effects (structured JSON: layer, cause layer, likelihood, horizon, mechanism,
+  assumptions), which fill the cascade, the navigator and the ripple. Without a key the prototype rules run.
+- **Chat answers** (`/api/ask`): a question ending with "?" is answered by Claude from the current engine output.
+- **⚙ Settings**: a visitor's own Claude key and model (Opus 5.5 default, Sonnet 5.5, Haiku 5.5), stored only
+  in their browser and sent with each call; the server never stores it.
+- **Admin backend** (Shift+A → `/admin`, owner login): cookie-free visitor metrics ported from the owner's
+  portfolio site (visitors today / 7 / 30 days, visits per day or hour, sources, places, devices, pages,
+  tracking links, recent visits) and the history of every Claude question and prediction by model. While the
+  owner is signed in, Claude uses the server key `ANTHROPIC_API_KEY` (from `~/.butterfly.env` on the server).
+  Data lives in `~/.butterfly-data`, outside the app folders.
 
 ### Business scale-up plan
 
