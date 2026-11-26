@@ -116,7 +116,7 @@ function Graph({ nodes, selected, onSelect, actionLabel }: { nodes: GNode[]; sel
   return (
     <svg width={w} height={h} role="img" aria-label="Cascade graph: arrows show the proposed direction of each possible consequence">
       <defs>
-        <marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#cfd3e0" /></marker>
+        <marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" style={{ fill: "var(--accent)" }} /></marker>
         <marker id="arR" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#ff3b3b" /></marker>
       </defs>
       {engineCol !== null && (
@@ -135,6 +135,7 @@ function Graph({ nodes, selected, onSelect, actionLabel }: { nodes: GNode[]; sel
           const engine = n.kind === "engine";
           return (
             <path key={`${p}-${n.id}`} d={`M${x1} ${y1} C ${x1 + 40} ${y1}, ${x2 - 40} ${y2}, ${x2 - 2} ${y2}`} fill="none"
+              className={`edge-in ${n.kind === "possible" ? "edge-flow" : ""}`} style={{ animationDelay: n.kind === "possible" ? undefined : `${Math.round(b.x / CW) * 0.25}s`, ...(fromAction && n.kind === "direct" || engine ? {} : { stroke: "var(--accent)" }) }}
               stroke={fromAction && n.kind === "direct" ? "#ff3b3b" : engine ? "#7ee2a8" : "#cfd3e0"}
               strokeOpacity={sel ? (hot ? 1 : 0.18) : engine ? 0.35 : 0.65} strokeWidth={hot ? 2.4 : fromAction && n.kind === "direct" ? 2.4 : 1.4}
               strokeDasharray={n.kind === "possible" ? "5 4" : undefined} markerEnd={fromAction && n.kind === "direct" ? "url(#arR)" : "url(#ar)"} />

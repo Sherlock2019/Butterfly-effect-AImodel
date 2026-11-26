@@ -16,7 +16,9 @@ const MARK: Record<WorldMark, { label: string; icon: string; cls: string }> = {
 };
 const ENGINE: Record<string, string> = { working: "engine working", partly: "partly modelled", planned: "planned" };
 
-export function WorldNav({ focus, onFocus, scale, onScale, marks, nodes, active, scope, forced, onForce }: {
+export function WorldNav({ focus, onFocus, scale, onScale, marks, nodes, active, scope, forced, onForce, ripple = 0, start = null }: {
+  /** Increments on every new action: a wave runs through the worlds, outward from the start world. */
+  ripple?: number; start?: TopWorldId | null;
   focus: TopWorldId | null; onFocus: (w: TopWorldId) => void; scale: Scale; onScale: (s: Scale) => void;
   marks: Record<string, WorldMark>; nodes: GNode[]; active: boolean;
   /** Worlds this run impacts (lit). null = no run. */
@@ -47,7 +49,8 @@ export function WorldNav({ focus, onFocus, scale, onScale, marks, nodes, active,
                 : { label: "Not impacted", icon: "·", cls: "faint" };
           const on = focus === id;
           return (
-            <li key={id} className={isLit || isForced ? "" : "opacity-45"}>
+            <li key={`${id}-${ripple}`} className={`${isLit || isForced ? "" : "opacity-45"} ${ripple ? "ripple-row" : ""}`}
+              style={{ "--d": start ? Math.abs(i - WORLDS.findIndex((x) => x.id === start)) : i } as React.CSSProperties}>
               <div className={`flex items-stretch rounded-lg ${on ? "bg-white/[.08] ring-1 ring-[var(--accent)]" : "hover:bg-white/5"} ${limited && isLit ? "border-l-2" : ""}`} style={limited && isLit ? { borderColor: color(id), boxShadow: `inset 6px 0 14px -10px ${color(id)}` } : undefined}>
                 <button type="button" onClick={() => onFocus(id)} aria-pressed={on} aria-label={`${w.name}${mk ? `: ${mk.label}` : ""}`}
                   className="flex min-w-0 flex-1 items-start gap-2 px-2 py-1.5 text-left">

@@ -339,6 +339,28 @@ tests/              node --test suites (compiled with tsconfig.test.json)
 scripts/            copy-cesium.mjs, copy-havok.mjs, shot.mjs (headless screenshots; STORE=, SELECTOR=)
 ```
 
+#### Living world console (Test it)
+
+- **Themes** (header menu, remembered in the browser): Night, Daylight, 24 h (follows the visitor's clock:
+  day 7–17 h, dusk, night), Starship bridge, Neon grid, Holo 3D. One palette per theme: the ten worlds are
+  shades of one colour family, the accent is the only bright colour, red stays reserved for the action
+  (`src/app/globals.css`, `src/components/bev/Living.tsx`).
+- **Layout**: drag the handles between columns (widths remembered), the centre column scrolls, drag a centre
+  frame's bottom-right corner to resize it, **⤢ Full view** hides the side columns (Esc exits).
+- **Ripple**: every action sends a wave through the world navigator, a burst across the view and flowing
+  arrows through the cascade.
+- **Soundtrack**: ♪ button, off by default. Electronic music generated in the browser with the Web Audio API
+  (`src/lib/electro-music.ts`, built on the engine of the owner's portfolio-site soundtrack); no recording, no licence.
+- **Solar system**: a live orrery (not to scale) in the Earth window.
+- **Time travel** (◷): Earth in 1 · 3 · 5 · 10 · 50 · 100 years: quoted reference projections (IPCC AR6, UN WPP
+  2024, with sources) and the live markets that resolve before that year. The Earth's tint is a visual mood,
+  not a climate simulation.
+- **📈 Markets: the Polymarket simulator**: live open markets (economy, tech, finance, climate, geopolitics,
+  science) from Polymarket's public, read-only API via `/api/polymarket` (60 s cache). Each market is routed
+  to the world it moves (ACMP's word router, or its topic when no rule matches), the world strip shows how much
+  market money bears on each world, and **Yes / No: simulate** sends that outcome through the cascade.
+  Odds are traders' probabilities, not ACMP's; the cascade stays illustrative. `?markets=1` opens it.
+
 ### Business scale-up plan
 
 > Draft: the stages and models below are hypotheses to test with design partners, not commitments or results.

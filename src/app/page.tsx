@@ -19,7 +19,6 @@ import { IntelPanel, ReachPanel, WorldsPanel } from "@/components/console/Panels
 import { SensorFeed, type Flows } from "@/components/console/SensorFeed";
 import { SceneCam } from "@/components/console/SceneCam";
 import { Brand, Credit, MainNav, Tagline } from "@/components/Nav";
-import { WorldStack } from "@/components/WorldStack";
 import { BusinessBoard, EconomyBoard, GovernmentBoard, MediaBoard } from "@/components/bev/Boards";
 import { CascadePanel } from "@/components/bev/CascadeGraph";
 import { ConsoleChat, type AnalyzeOutcome } from "@/components/bev/ConsoleChat";
@@ -27,10 +26,12 @@ import { EarthPanel } from "@/components/bev/EarthPanel";
 import { WorldNav } from "@/components/bev/WorldNav";
 import { GenericVisual, PhysicalVisual, ViewFrame } from "@/components/bev/WorldViews";
 import { ActionStage3D, type Stage3D } from "@/components/bev/ActionStage3D";
+import { SolarSystem, SoundButton, Splitter, ThemeMenu, rippleChime, usePersisted, useTheme } from "@/components/bev/Living";
+import { MarketSim, TimeTravel, usePolymarket, type Horizon } from "@/components/bev/Future";
 import { isScene3D, sceneForText } from "@/lib/physics-scenes";
 import { STACK, phraseDna, viewOf, viewOfRings, type ButterflyView, type Hit } from "@/lib/butterfly";
 import { propagate, worldMarks, type Seed } from "@/lib/cascade";
-import { CATALOG, scenarioById, type Scenario } from "@/lib/catalog";
+import { scenarioById, type Scenario } from "@/lib/catalog";
 import { connectionsWithin, runScenario } from "@/lib/scope";
 import { ACTOR, CHANNEL, actorKindOf, type Trigger } from "@/lib/trigger";
 import { dnaFromFrame, type NplmPhrase } from "@/lib/nplm";
@@ -66,6 +67,22 @@ export default function Console() {
   const [ready, setReady] = useState(false);
   const [look, setLook] = useState("night");
   const [tab, setTab] = useState<Tab>("view");
+  // living-world chrome: theme, full view, resizable columns, time travel, ripple, Polymarket
+  const { theme, setTheme, applied } = useTheme();
+  const [full, setFull] = useState(false);
+  const [lw, setLw] = usePersisted("bf.lw", 288);
+  const [rw, setRw] = usePersisted("bf.rw", 460);
+  const [horizon, setHorizon] = useState<Horizon>(0);
+  const [dock, setDock] = useState(false);
+  const [ripple, setRipple] = useState(0);
+  const [sim, setSim] = useState(false);
+  const pm = usePolymarket();
+  useEffect(() => { setLook(applied === "day" ? "normal" : "night"); }, [applied]);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, []);
 
   // what is running
   const [scenario, setScenario] = useState<Scenario | null>(null);
@@ -128,6 +145,12 @@ export default function Console() {
   const actionLabel = scenario?.title ?? custom?.text ?? (engine.state === "ok" ? engine.r.text : mission?.title) ?? "";
   const active = !!(scenario || custom || mission || engine.state === "ok");
   const showGlobe = focus === "earth" || focus === null;
+  // every new action ripples through the worlds (and chimes when the soundtrack is on)
+  useEffect(() => {
+    if (!actionLabel) return;
+    setRipple((k) => k + 1);
+    rippleChime();
+  }, [actionLabel]);
 
   /* ---------- globe: engine ring tour (v0.2) ---------- */
   const centerOf = useCallback((key: string, p: Place, r: PhraseResult): LL => {
@@ -366,6 +389,7 @@ export default function Console() {
     } else if (q.get("demo")) runDemo();
     else if (q.get("q")) analyze(q.get("q")!, q.getAll("ctx"));
     if (q.get("tab")) setTab(q.get("tab") as Tab);
+    if (q.get("markets")) setSim(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, data, live.checked]);
 
@@ -478,10 +502,13 @@ export default function Console() {
       <header className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1.5 border-b hairline px-3 pb-2 pt-3 sm:px-4">
         <div className="flex min-w-0 flex-col gap-1"><Brand /><Credit under /></div>
         <Tagline compact className="ml-4 hidden xl:flex" />
-        <p className="mono ml-auto hidden text-[10px] tracking-wider sm:block" style={{ color: !live.checked ? "var(--text-faint)" : live.text ? "var(--good)" : "var(--warn)" }} title={live.reason}>
-          ● STANDALONE
-        </p>
-        <div className="w-full min-w-0"><MainNav /></div>
+        <div className="ml-auto flex items-center gap-1.5">
+          <button type="button" className="hbtn !px-2.5 !py-1 !text-[10px]" aria-pressed={sim} onClick={() => { setSim((v) => !v); setTab("view"); }} title="Polymarket simulator: live markets → the world each one moves">📈 Markets</button>
+          <ThemeMenu theme={theme} setTheme={setTheme} />
+          <SoundButton />
+          <button type="button" className="hbtn !px-2.5 !py-1 !text-[10px]" aria-pressed={full} onClick={() => setFull((f) => !f)} title="Full view: hide the side columns (Esc to exit)">{full ? "⤡ Exit full view" : "⤢ Full view"}</button>
+        </div>
+        <div className={`w-full min-w-0 ${full ? "hidden" : ""}`}><MainNav /></div>
         <div className="flex w-full gap-1 lg:hidden" role="tablist" aria-label="Panels">
           {(["worlds", "view", "cascade", "console"] as Tab[]).map((t) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} className="hbtn flex-1 !py-1 !text-[10px]" aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>
@@ -489,19 +516,40 @@ export default function Console() {
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[268px_minmax(0,1fr)_420px] xl:grid-cols-[288px_minmax(0,1fr)_500px]">
+      <div className="console-grid relative z-[1] grid min-h-0 flex-1 grid-cols-1 lg:[grid-template-columns:var(--cols)]"
+        style={{ "--cols": full ? "minmax(0,1fr)" : `${lw}px 6px minmax(0,1fr) 6px ${rw}px` } as React.CSSProperties}>
         {/* left: world navigator */}
-        <aside className={`${tabCls("worlds")} scroll min-h-0 flex-col gap-2 overflow-y-auto p-2`}>
-          <WorldNav focus={focus} onFocus={(w) => { setFocus(w); setTab("view"); }} scale={scale} onScale={setScale} marks={marks} nodes={nodes} active={active} scope={scope} forced={forced} onForce={toggleForced} />
+        <aside className={`${full ? "!hidden" : tabCls("worlds")} col-left scroll min-h-0 min-w-0 flex-col gap-2 overflow-y-auto p-2`}>
+          <WorldNav focus={focus} onFocus={(w) => { setFocus(w); setTab("view"); }} scale={scale} onScale={setScale} marks={marks} nodes={nodes} active={active} scope={scope} forced={forced} onForce={toggleForced} ripple={ripple} start={start} />
         </aside>
+        {!full && <Splitter label="Resize the world navigator" onDrag={(dx) => setLw((w) => Math.min(480, Math.max(200, w + dx)))} />}
 
-        {/* centre: world view + cascade */}
-        <main className={`${tab === "view" || tab === "cascade" ? "flex" : "hidden"} min-h-0 flex-col lg:flex`}>
-          {stage3d && <div className={`${tab === "view" ? "block" : "hidden"} lg:block`}><ActionStage3D stage={stage3d} /></div>}
-          <div className={`${tab === "view" ? "flex" : "hidden"} relative min-h-[360px] flex-[3] flex-col lg:flex`}>
-            <div className={`absolute inset-0 ${showGlobe ? "" : "invisible"}`} aria-hidden={!showGlobe}>
+        {/* centre: world view + cascade (scrolls; drag a frame's bottom-right corner to resize it) */}
+        <main className={`${tab === "view" || tab === "cascade" ? "flex" : "hidden"} scroll min-h-0 min-w-0 flex-col overflow-y-auto lg:flex`}>
+          {stage3d && <div className={`${tab === "view" ? "block" : "hidden"} flex-none lg:block`}><ActionStage3D stage={stage3d} /></div>}
+          <div className={`${tab === "view" ? "flex" : "hidden"} frame-resize relative min-h-[320px] flex-none flex-col lg:flex`} style={{ height: full ? "78vh" : "62vh" }}>
+            <div className={`absolute inset-0 ${showGlobe ? "" : "invisible"}`} aria-hidden={!showGlobe}
+              style={horizon ? { filter: `sepia(${Math.min(0.5, horizon / 200)}) saturate(${1 + horizon / 160}) hue-rotate(-${horizon / 8}deg)` } : undefined}>
               <Globe ref={globe} look={look} onReady={() => setReady(true)} />
             </div>
+            {sim && <MarketSim pm={pm} onClose={() => setSim(false)} onSimulate={(text, q, yes) => {
+              setSim(false);
+              analyze(text, [`source: Polymarket market "${q}" (traders' odds)`, `simulated outcome: ${yes ? "YES" : "NO"}`], { actor: actorKindOf(text), channel: "article", source: q });
+            }} />}
+            {ripple > 0 && (
+              <div key={ripple} className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden>
+                <span className="ripple-burst" /><span className="ripple-burst r2" /><span className="ripple-burst r3" />
+              </div>
+            )}
+            {showGlobe && (
+              <>
+                <div className="absolute bottom-8 left-3 z-20 flex flex-col items-start gap-1.5">
+                  {dock && <TimeTravel h={horizon} setH={setHorizon} pm={pm} />}
+                  <button type="button" className="hbtn !px-2.5 !py-1 !text-[10px]" aria-expanded={dock} onClick={() => setDock((d) => !d)}>{dock ? "✕ Close time travel" : `◷ Time travel${horizon ? ` · ${new Date().getFullYear() + horizon}` : ""}`}</button>
+                </div>
+                <div className="pointer-events-none absolute bottom-8 right-3 z-20 hidden opacity-90 sm:block"><SolarSystem key={applied} size={130} /></div>
+              </>
+            )}
             {!fw && (
               <div className="scroll absolute inset-0 z-10 overflow-y-auto p-3">
                 <div className="glass brackets rise mx-auto max-w-[620px] p-5">
@@ -512,7 +560,6 @@ export default function Console() {
                     the world it directly impacts, then possible consequences in any of ten worlds, each with the rule, assumptions and source behind it.
                   </p>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <button type="button" className="btn-action" onClick={() => pickScenario(CATALOG.find((s) => s.id === "lightning_datacenter")!)}>⚡ Try: lightning strikes a data center</button>
                     <button type="button" className="hbtn" onClick={() => { setTab("console"); setTimeout(() => document.getElementById("action-prompt")?.focus(), 50); }}>Write your own action</button>
                     <button type="button" className="hbtn" onClick={runDemo} disabled={!data || busy}>▶ Run demo (engine output)</button>
                   </div>
@@ -520,9 +567,7 @@ export default function Console() {
                 </div>
                 <div className="mx-auto mt-3 flex max-w-[860px] justify-center">
                   <CommandBar examples={data?.phrases ?? []} busy={busy} onExample={(i) => data && runBundled(data.phrases[i])} onDemo={runDemo} look={look} setLook={setLook} stage={null} />
-                </div>
-                <div className="mx-auto mt-3 max-w-[620px] opacity-95"><WorldStack compact /></div>
-              </div>
+                </div>              </div>
             )}
             {fw && <div className={`relative z-10 h-full ${showGlobe ? "" : "bg-[var(--bg)]"}`}>{centre}</div>}
             {mission && cam && (
@@ -537,16 +582,16 @@ export default function Console() {
             )}
             {stage && <p className="glass mono absolute bottom-2 left-1/2 z-20 -translate-x-1/2 rounded-lg px-3 py-1 text-[10.5px] uppercase tracking-[.14em] text-[var(--accent)]">{stage}</p>}
           </div>
-          <div className={`${tab === "cascade" ? "flex" : "hidden"} min-h-[280px] flex-[2] flex-col border-t hairline lg:flex`}>
+          <div className={`${tab === "cascade" ? "flex" : "hidden"} frame-resize min-h-[260px] flex-none flex-col border-t hairline lg:flex`} style={{ height: "52vh" }}>
             <CascadePanel nodes={nodes} cascade={cascade} selected={selected} onSelect={select} actionLabel={actionLabel} s={scenario} engineNote={engineNote} />
           </div>
         </main>
 
         {/* right: scenarios + conversation */}
-        <aside className={`${tabCls("console")} scroll min-h-0 flex-col overflow-y-auto border-l hairline`}>
+        {!full && <Splitter label="Resize the console column" onDrag={(dx) => setRw((w) => Math.min(720, Math.max(320, w - dx)))} />}
+        <aside className={`${full ? "!hidden" : tabCls("console")} col-right scroll min-h-0 min-w-0 flex-col overflow-y-auto overflow-x-hidden border-l hairline [overflow-wrap:anywhere]`}>
           <ConsoleChat active={scenario?.id ?? null} pathway={pathway} setPathway={setPathway} onScenario={(s) => pickScenario(s)} onMission={runMission}
-            onAnalyze={analyze} r={null} phrase={custom ? phrase : null} busy={busy} live={live.text} liveReason={live.reason} current={scenario} />
-          {engine.state === "ok" && (
+            onAnalyze={analyze} r={null} phrase={custom ? phrase : null} busy={busy} live={live.text} liveReason={live.reason} current={scenario} />          {engine.state === "ok" && (
             <div className="border-t hairline">
               <p className="hud-label px-4 pt-3 !text-[var(--accent)]">{engine.source === "authored" ? "Authored mission · result" : "Recorded example · result"} <span className={`prov ml-1 ${engine.source === "authored" ? "prov-ill" : "prov-engine"}`}>{engine.source === "authored" ? "illustrative" : "recorded · bundled"}</span></p>
               <IntelPanel key={engine.r.text + engine.r.context.join("|")} r={engine.r} view={engine.view} shown={new Set(engine.view.hits.map((h) => h.id))} place={place}
