@@ -10,6 +10,7 @@ import { Basis, GoalPill } from "../ui";
 import { WorldChip } from "./shared";
 import { ACTOR, CHANNEL, actorKindOf, extractAction, type Channel, type Trigger } from "@/lib/trigger";
 import { WORLDS, color } from "@/lib/worlds";
+import { claudeSettings } from "./Living";
 
 export interface AnalyzeOutcome { ok: boolean; text: string; engine: "live" | "offline" | "error"; detail?: string }
 
@@ -31,7 +32,9 @@ const EXAMPLES: Record<Channel, string> = {
   sensor: EXAMPLE,
 };
 
-export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission, onAnalyze, busy, current, phrase }: {
+export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission, onAnalyze, busy, current, phrase, engineContext = "" }: {
+  /** The current engine run as text, handed to Claude when the visitor asks a question. */
+  engineContext?: string;
   active: string | null; pathway: string; setPathway: (p: string) => void;
   onScenario: (s: Scenario) => void; onMission: (m: Mission) => void;
   onAnalyze: (text: string, context: string[], trigger: Trigger) => Promise<AnalyzeOutcome>;
@@ -47,6 +50,7 @@ export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission
   const [channel, setChannel] = useState<Channel>("chat");
   const [media, setMedia] = useState<{ url: string; name: string; type: string } | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const qa = useRef<{ role: "user" | "assistant"; text: string }[]>([]);
   const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [msgs]);
@@ -77,8 +81,21 @@ export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission
       return;
     }
     if (t.endsWith("?")) {
-      // ACMP has no question-answering model: say so, keep the text, simulate nothing
-      setMsgs((m) => [...m, { role: "user", text: t }, { role: "err", text: "Follow-up questions are not available in ACMP yet (no answering model). Explore the cascade instead: select a consequence to see its rule, assumptions and unknowns. Your question is kept in the box." }]);
+      const { key, model, owner } = claudeSettings();
+      if (!key && !owner) {
+        setMsgs((m) => [...m, { role: "user", text: t }, { role: "err", text: "To get answers, add your Claude API key in ⚙ Settings (top right): Claude then answers from the Butterfly engine's output. Meanwhile, select a consequence in the cascade to see its rule, assumptions and unknowns. Your question is kept in the box." }]);
+        return;
+      }
+      setMsgs((m) => [...m, { role: "user", text: t }]);
+      setAsking(true);
+      const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apiKey: key, model, question: t, context: engineContext, history: qa.current }) })
+        .then((x) => x.json()).catch(() => ({ ok: false, error: "network error" }));
+      setAsking(false);
+      if (r.ok) {
+        qa.current = [...qa.current, { role: "user" as const, text: t }, { role: "assistant" as const, text: r.text }].slice(-8);
+        setQ("");
+        setMsgs((m) => [...m, { role: "sys", text: `✦ Claude (${r.model}, from the engine output):\n${r.text}` }]);
+      } else setMsgs((m) => [...m, { role: "err", text: `${r.error} Your question is kept in the box.` }]);
       return;
     }
     const c = ctx;
@@ -243,7 +260,7 @@ export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission
           <span className="mono faint ml-auto text-[10px]">Ctrl+Enter</span>
         </div>
         <p id="prompt-help" className="faint text-[10.5px] leading-snug">
-          ACMP routes the action to the world it directly impacts and runs its prototype cascade (illustrative). Follow-up questions are not available yet; there is no conversation memory.
+          ACMP routes the action to the world it directly impacts and runs its prototype cascade (illustrative). Ask a question ending with “?” to have Claude answer from the engine&apos;s output (needs your Claude API key in ⚙ Settings).
         </p>
         {ctx.length > 0 && <p className="mono text-[10.5px] text-[var(--amber)]">context for the next action: {ctx.join(" · ")}</p>}
       </form>

@@ -6,7 +6,7 @@
 
 export const dynamic = "force-dynamic";
 
-const TOPICS = ["economy", "tech", "finance", "climate", "geopolitics", "science"] as const;
+const TOPICS = ["economy", "tech", "finance", "business", "climate", "geopolitics", "science"] as const;
 const GAMMA = "https://gamma-api.polymarket.com/events";
 
 interface GammaMarket { question?: string; outcomes?: string; outcomePrices?: string; endDate?: string; closed?: boolean; active?: boolean; volume?: string | number; slug?: string }

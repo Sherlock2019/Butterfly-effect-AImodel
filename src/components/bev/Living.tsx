@@ -75,6 +75,64 @@ export function SoundButton() {
   );
 }
 
+/* ---------------- settings: the visitor's own Claude API key (this browser only) ---------------- */
+export const CLAUDE_MODELS = [
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5 (best)" },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (faster)" },
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (cheapest)" },
+];
+export const claudeSettings = () => ({
+  key: typeof window === "undefined" ? "" : localStorage.getItem("bf.claude.key") ?? "",
+  /** Signed in as owner (Shift+A): the server uses the owner's own key; the server checks the session cookie. */
+  owner: typeof window !== "undefined" && localStorage.getItem("bf.admin") === "1",
+  model: typeof window === "undefined" ? CLAUDE_MODELS[0].id : localStorage.getItem("bf.claude.model") ?? CLAUDE_MODELS[0].id,
+});
+
+export function SettingsButton() {
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState("");
+  const [model, setModel] = useState(CLAUDE_MODELS[0].id);
+  const [saved, setSaved] = useState(false);
+  const [test, setTest] = useState<string | null>(null);
+  useEffect(() => { if (open) { const s = claudeSettings(); setKey(s.key); setModel(s.model); setTest(null); } }, [open]);
+  const save = () => {
+    if (key.trim()) localStorage.setItem("bf.claude.key", key.trim()); else localStorage.removeItem("bf.claude.key");
+    localStorage.setItem("bf.claude.model", model);
+    setSaved(true); setTimeout(() => setSaved(false), 1500);
+  };
+  const check = async () => {
+    setTest("Testing…");
+    const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apiKey: key.trim(), model, question: "Reply with the single word: ready" }) }).then((x) => x.json()).catch(() => ({ ok: false, error: "network error" }));
+    setTest(r.ok ? `✓ Works (${r.model})` : `✗ ${r.error}`);
+  };
+  return (
+    <>
+      <button type="button" className="hbtn !px-2.5 !py-1 !text-[10px]" aria-expanded={open} onClick={() => setOpen(true)} title="Settings: use your Claude API key to answer chat questions">⚙ Settings</button>
+      {open && (
+        <div className="fixed inset-0 z-[100] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Settings" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
+          <div className="glass w-[min(460px,100%)] p-5">
+            <div className="flex items-center justify-between"><h2 className="hud-label !text-[var(--accent)]">Settings · Claude answers</h2><button type="button" className="hbtn !px-2 !py-0.5 !text-[10px]" onClick={() => setOpen(false)}>✕</button></div>
+            <p className="dim mt-2 text-[12.5px] leading-relaxed">Add your Claude API key so questions in the chat box (ending with “?”) are answered by Claude, using the Butterfly engine&apos;s output for the current action: worlds, consequences, rules and assumptions.</p>
+            <label className="mt-3 block text-[11px] faint" htmlFor="bf-key">Claude API key</label>
+            <input id="bf-key" type="password" autoComplete="off" spellCheck={false} className="hfield mt-1 font-mono !text-[12px]" placeholder="sk-ant-…" value={key} onChange={(e) => setKey(e.target.value)} />
+            <label className="mt-3 block text-[11px] faint" htmlFor="bf-model">Model</label>
+            <select id="bf-model" className="hfield mt-1 !text-[12.5px]" value={model} onChange={(e) => setModel(e.target.value)}>
+              {CLAUDE_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button type="button" className="hbtn-primary !py-1.5" onClick={save}>{saved ? "Saved ✓" : "Save"}</button>
+              <button type="button" className="hbtn !py-1.5" onClick={check} disabled={!key.trim()}>Test key</button>
+              <button type="button" className="hbtn !py-1.5" onClick={() => { setKey(""); localStorage.removeItem("bf.claude.key"); }}>Forget key</button>
+              {test && <span className="mono text-[11px]">{test}</span>}
+            </div>
+            <p className="faint mt-3 text-[10.5px] leading-snug">Your key stays in this browser (local storage) and is sent to this site&apos;s server only to call Claude for your question; the server does not save or log it. Usage is billed to your Anthropic account. Get a key at console.anthropic.com.</p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 /* ---------------- splitter (drag to resize a column) ---------------- */
 export function usePersisted(key: string, initial: number) {
   const [v, setV] = useState(initial);

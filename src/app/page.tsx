@@ -26,8 +26,9 @@ import { EarthPanel } from "@/components/bev/EarthPanel";
 import { WorldNav } from "@/components/bev/WorldNav";
 import { GenericVisual, PhysicalVisual, ViewFrame } from "@/components/bev/WorldViews";
 import { ActionStage3D, type Stage3D } from "@/components/bev/ActionStage3D";
-import { SolarSystem, SoundButton, Splitter, ThemeMenu, rippleChime, usePersisted, useTheme } from "@/components/bev/Living";
-import { MarketSim, TimeTravel, usePolymarket, type Horizon } from "@/components/bev/Future";
+import { claudeNodes, primaryWorld, type ClaudePrediction } from "@/lib/claude-engine";
+import { SettingsButton, claudeSettings, SolarSystem, SoundButton, Splitter, ThemeMenu, rippleChime, usePersisted, useTheme } from "@/components/bev/Living";
+import { MarketSim, RealWorldEvents, TimeTravel, usePolymarket, type Horizon } from "@/components/bev/Future";
 import { isScene3D, sceneForText } from "@/lib/physics-scenes";
 import { STACK, phraseDna, viewOf, viewOfRings, type ButterflyView, type Hit } from "@/lib/butterfly";
 import { propagate, worldMarks, type Seed } from "@/lib/cascade";
@@ -76,6 +77,8 @@ export default function Console() {
   const [dock, setDock] = useState(false);
   const [ripple, setRipple] = useState(0);
   const [sim, setSim] = useState(false);
+  /** Claude's prediction for the current custom action / real-world event (null = prototype rules). */
+  const [claude, setClaude] = useState<{ p: ClaudePrediction; model: string } | null>(null);
   const pm = usePolymarket();
   useEffect(() => { setLook(applied === "day" ? "normal" : "night"); }, [applied]);
   useEffect(() => {
@@ -127,24 +130,40 @@ export default function Console() {
     return { cascade: null, scoped: null };
   }, [scenario, pathway, custom, forced]);
   const engView = engine.state === "ok" ? engine.view : null;
-  const nodes = useMemo(() => nodesOf(cascade, engView), [cascade, engView]);
+  // Claude as the prediction engine (your key): its per-world consequences replace the prototype cascade
+  const nodes = useMemo(() => (claude ? claudeNodes(claude.p) : nodesOf(cascade, engView)), [claude, cascade, engView]);
   const scope = useMemo(() => {
+    if (claude) return new Set<string>(nodes.map((n) => n.world));
     if (!scoped && !engView) return null;
     // impacted = the run's own worlds (+ recorded examples' worlds); user-enabled worlds stay "enabled", not impacted
     const s = new Set<string>(scoped ?? []);
     nodes.filter((n) => n.kind === "engine").forEach((n) => s.add(n.world));
     return s;
   }, [scoped, engView, nodes]);
-  const start: TopWorldId | null = scenario?.world ?? custom?.route.world ?? (mission && isTop(mission.origin) ? mission.origin : null) ?? (engView && isTop(engView.origin.world) ? engView.origin.world : null);
+  const start: TopWorldId | null = (claude ? primaryWorld(claude.p) : null) ?? scenario?.world ?? custom?.route.world ?? (mission && isTop(mission.origin) ? mission.origin : null) ?? (engView && isTop(engView.origin.world) ? engView.origin.world : null);
   const marks = useMemo(() => {
-    const m = worldMarks(cascade);
+    const m = claude ? ({} as ReturnType<typeof worldMarks>) : worldMarks(cascade);
+    if (claude) nodes.forEach((n) => { m[n.world] = "possible"; });
     nodes.filter((n) => n.kind === "engine").forEach((n) => { if (!m[n.world] || ["none", "no_effect", "not_modeled", "unknown"].includes(m[n.world])) m[n.world] = "possible"; });
     if (start) m[start] = "direct";
     return m;
-  }, [cascade, nodes, start]);
+  }, [claude, cascade, nodes, start]);
   const actionLabel = scenario?.title ?? custom?.text ?? (engine.state === "ok" ? engine.r.text : mission?.title) ?? "";
   const active = !!(scenario || custom || mission || engine.state === "ok");
   const showGlobe = focus === "earth" || focus === null;
+  // the current engine run as plain text, for Claude to answer questions from (Settings → your key)
+  const engineContext = useMemo(() => {
+    if (!actionLabel) return "No action has been analysed yet.";
+    const lines = [
+      `ACTION: ${actionLabel}`,
+      start ? `DIRECT IMPACT WORLD: ${worldById(start).name}` : "",
+      custom ? `ROUTER: rule ${custom.route.rule} (${custom.route.why})` : "",
+      scenario ? `SCENARIO: ${scenario.title} (authored, illustrative)${pathway ? ` · pathway ${pathway}` : ""}` : "",
+      `CONSEQUENCES (${nodes.length}):`,
+      ...nodes.map((n) => `- [${worldById(n.world).name}] ${n.entity} ${n.change} · ${n.kind} · depth ${n.depth}${n.ruleId ? ` · rule ${n.ruleId}` : ""}${n.mechanism ? ` · why: ${n.mechanism}` : ""}${n.assumptions.length ? ` · assumes: ${n.assumptions.join("; ")}` : ""}${n.unknowns.length ? ` · unknown: ${n.unknowns.join("; ")}` : ""} · source: ${n.provenance}`),
+    ];
+    return lines.filter(Boolean).join("\n");
+  }, [actionLabel, start, custom, scenario, pathway, nodes]);
   // every new action ripples through the worlds (and chimes when the soundtrack is on)
   useEffect(() => {
     if (!actionLabel) return;
@@ -248,6 +267,7 @@ export default function Console() {
 
   /* ---------- actions (ACMP is standalone: router + cascade run here, nothing is fetched) ---------- */
   const reset = () => {
+    setClaude(null);
     setForced(new Set());
     setFeed(null);
     setCam(null);
@@ -305,6 +325,28 @@ export default function Console() {
     setFocus(rr.world);
     setScale(rr.scale ?? "human");
     setSelected("e1");
+    // Claude as the prediction engine, when the visitor added a key in Settings
+    const { key, model, owner } = claudeSettings();
+    if (key || owner) {
+      setBusy(true);
+      setStage("Claude is predicting the consequences in each world…");
+      const r = await fetch("/api/predict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apiKey: key, model, text, context }) })
+        .then((x) => x.json()).catch(() => ({ ok: false, error: "network error" }));
+      setBusy(false);
+      setStage(null);
+      if (token !== run.current) return { ok: false, engine: "offline", text: "Superseded by a newer action." };
+      if (r.ok) {
+        const p = r.prediction as ClaudePrediction;
+        setClaude({ p, model: r.model });
+        const pw = primaryWorld(p);
+        if (pw) setFocus(pw);
+        setSelected("cl-d0");
+        const worlds = new Set(p.consequences.map((c) => c.world));
+        const byOrder = [1, 2, 3].map((o) => p.consequences.filter((c) => c.order === o).length);
+        return { ok: true, engine: "offline", text: `✦ Claude prediction (${r.model}): ${p.summary}\nStep 1 · layers directly affected:\n${p.direct.map((d) => `  ${worldById(d.world).icon} ${worldById(d.world).name}: ${d.change}`).join("\n")}\nStep 2 · reactions across ${worlds.size} layers: ${byOrder[0]} first-order, ${byOrder[1]} second-order, ${byOrder[2]} third-order effects. Open the cascade to see each one's cause, likelihood, horizon and assumptions. A model's prediction, not verified.` };
+      }
+      setStage(`Claude unavailable (${r.error}) · showing the prototype rules`);
+    }
     const w = worldById(rr.world);
     return {
       ok: true, engine: "offline",
@@ -506,6 +548,7 @@ export default function Console() {
           <button type="button" className="hbtn !px-2.5 !py-1 !text-[10px]" aria-pressed={sim} onClick={() => { setSim((v) => !v); setTab("view"); }} title="Polymarket simulator: live markets → the world each one moves">📈 Markets</button>
           <ThemeMenu theme={theme} setTheme={setTheme} />
           <SoundButton />
+          <SettingsButton />
           <button type="button" className="hbtn !px-2.5 !py-1 !text-[10px]" aria-pressed={full} onClick={() => setFull((f) => !f)} title="Full view: hide the side columns (Esc to exit)">{full ? "⤡ Exit full view" : "⤢ Full view"}</button>
         </div>
         <div className={`w-full min-w-0 ${full ? "hidden" : ""}`}><MainNav /></div>
@@ -590,7 +633,9 @@ export default function Console() {
         {/* right: scenarios + conversation */}
         {!full && <Splitter label="Resize the console column" onDrag={(dx) => setRw((w) => Math.min(720, Math.max(320, w - dx)))} />}
         <aside className={`${full ? "!hidden" : tabCls("console")} col-right scroll min-h-0 min-w-0 flex-col overflow-y-auto overflow-x-hidden border-l hairline [overflow-wrap:anywhere]`}>
-          <ConsoleChat active={scenario?.id ?? null} pathway={pathway} setPathway={setPathway} onScenario={(s) => pickScenario(s)} onMission={runMission}
+          <RealWorldEvents pm={pm} onMore={() => { setSim(true); setTab("view"); }}
+            onPick={(q) => { setTab("view"); analyze(q, ["source: Polymarket market (real-world event, traders' odds)"], { actor: actorKindOf(q), channel: "article", source: q }); }} />
+          <ConsoleChat engineContext={engineContext} active={scenario?.id ?? null} pathway={pathway} setPathway={setPathway} onScenario={(s) => pickScenario(s)} onMission={runMission}
             onAnalyze={analyze} r={null} phrase={custom ? phrase : null} busy={busy} live={live.text} liveReason={live.reason} current={scenario} />          {engine.state === "ok" && (
             <div className="border-t hairline">
               <p className="hud-label px-4 pt-3 !text-[var(--accent)]">{engine.source === "authored" ? "Authored mission · result" : "Recorded example · result"} <span className={`prov ml-1 ${engine.source === "authored" ? "prov-ill" : "prov-engine"}`}>{engine.source === "authored" ? "illustrative" : "recorded · bundled"}</span></p>

@@ -38,7 +38,8 @@ const TOPICS: Record<string, { label: string; world: TopWorldId }> = {
   economy: { label: "Economy", world: "society" },
   tech: { label: "Tech", world: "digital" },
   finance: { label: "Finance", world: "business" },
-  climate: { label: "Climate", world: "earth" },
+  business: { label: "Business", world: "business" },
+  climate: { label: "Environment", world: "earth" },
   geopolitics: { label: "Geopolitics", world: "government" },
   science: { label: "Science", world: "physical" },
 };
@@ -122,6 +123,50 @@ export function MarketSim({ pm, onSimulate, onClose }: {
         through the prototype cascade (illustrative). Not financial advice.
       </p>
     </div>
+  );
+}
+
+/* ---------------- Real world events (right panel): Polymarket as the live source of world events ---------------- */
+export function RealWorldEvents({ pm, onPick, onMore }: { pm: Pm; onPick: (question: string) => void; onMore: () => void }) {
+  const [open, setOpen] = useState(true);
+  const [topic, setTopic] = useState("all");
+  const list = pm.state === "ok" ? pm.markets.filter((m) => topic === "all" || m.topic === topic).slice(0, 8).map((m) => ({ m, w: worldById(worldOf(m).world) })) : [];
+  return (
+    <section className="border-b hairline px-4 py-3" aria-label="Real world events">
+      <header className="flex items-center justify-between gap-2">
+        <h2 className="hud-label !text-[var(--accent)]">Real world events · live</h2>
+        <span className="flex items-center gap-2">
+          <span className="mono faint text-[9.5px]">{pm.state === "ok" ? `Polymarket · ${new Date(pm.at).toLocaleTimeString()}` : pm.state === "loading" ? "listening…" : "offline"}</span>
+          <button type="button" className="faint text-[10px] hover:text-[var(--text)]" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "collapse" : "expand"}</button>
+        </span>
+      </header>
+      {open && (
+        <>
+          <p className="faint mt-1 text-[11px] leading-snug">Events the world is betting on right now. Click one to run it through the ten worlds (Claude predicts each layer when your key is set in ⚙ Settings); the % is traders&apos; odds that it happens.</p>
+          <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="Event topic">
+            {[["all", "All"], ...Object.entries(TOPICS).map(([k, v]) => [k, v.label])].map(([k, l]) => (
+              <button key={k} type="button" className="hbtn !px-2 !py-0.5 !text-[9.5px]" aria-pressed={topic === k} onClick={() => setTopic(k)}>{l}</button>
+            ))}
+          </div>
+          {pm.state === "error" && <p className="mt-2 text-[11.5px] text-[var(--amber)]">Polymarket did not answer ({pm.error}); retrying every minute.</p>}
+          <ul className="mt-2 flex flex-col gap-1">
+            {list.map(({ m, w }) => (
+              <li key={m.id}>
+                <button type="button" onClick={() => onPick(m.question)} className="glass-flat flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:ring-1 hover:ring-[var(--accent)]" title={`Run through the worlds · moves ${w.name}`}>
+                  <span aria-hidden className="text-[14px]">{w.icon}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12px] font-medium">{m.question}</span>
+                    <span className="mono faint block text-[9.5px]">{w.short} · {money(m.volume)} · by {date(m.end)}</span>
+                  </span>
+                  <span className="mono text-[12px] font-semibold text-[var(--accent)]">{pct(m.yes)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="hbtn mt-2 w-full !py-1 !text-[10px]" onClick={onMore}>📈 All markets · simulate Yes / No</button>
+        </>
+      )}
+    </section>
   );
 }
 
