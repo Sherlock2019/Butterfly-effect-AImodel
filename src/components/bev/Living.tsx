@@ -13,7 +13,7 @@ export const THEMES = [
   { id: "night", label: "Night" },
   { id: "day", label: "Daylight" },
   { id: "clock", label: "24 h (follows your clock)" },
-  { id: "starship", label: "Starship bridge" },
+  { id: "starship", label: "Starship bridge (captain's chair)" },
   { id: "neon", label: "Neon grid" },
   { id: "holo", label: "Holo 3D" },
 ] as const;

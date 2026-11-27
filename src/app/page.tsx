@@ -591,7 +591,7 @@ export default function Console() {
         {!full && <Splitter label="Resize the world navigator" onDrag={(dx) => setLw((w) => Math.min(480, Math.max(200, w + dx)))} />}
 
         {/* centre: world view + cascade (scrolls; drag a frame's bottom-right corner to resize it) */}
-        <main className={`${tab === "view" || tab === "cascade" ? "flex" : "hidden"} scroll min-h-0 min-w-0 flex-col overflow-y-auto lg:flex`}>
+        <main className={`${tab === "view" || tab === "cascade" ? "flex" : "hidden"} viewscreen scroll min-h-0 min-w-0 flex-col overflow-y-auto lg:flex`}>
           {stage3d && <div className={`${tab === "view" ? "block" : "hidden"} flex-none lg:block`}><ActionStage3D stage={stage3d} /></div>}
           <div className={`${tab === "view" ? "flex" : "hidden"} frame-resize relative min-h-[320px] flex-none flex-col lg:flex`} style={{ height: full ? "78vh" : "62vh" }}>
             <div className={`absolute inset-0 ${showGlobe ? "" : "invisible"}`} aria-hidden={!showGlobe}

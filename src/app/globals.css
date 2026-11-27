@@ -273,16 +273,43 @@ table.tbl td:first-child { color: var(--text); font-weight: 600; }
 [data-theme="day"] .gridbg { background-image: linear-gradient(rgba(0,0,0,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,.04) 1px, transparent 1px); }
 [data-theme="day"] .hbtn-primary { color: #fff; }
 
-/* Starship bridge: black glass, amber + lilac, rounded "elbow" frames */
+/* Starship bridge, seen from the captain's chair (neon blue; generic sci-fi, not any show's screen design):
+   the centre column is the main viewscreen, the side columns are consoles angled toward the chair,
+   every panel is a console with a lit top rail and a side light bar. */
 [data-theme="starship"] {
-  --bg: #000; --glass: rgba(8,6,12,.9); --glass-border: rgba(255,153,102,.25); --glass-border-hi: rgba(255,153,102,.5);
-  --accent: #ff9966; --accent-dim: rgba(255,153,102,.14); --accent-glow: rgba(255,153,102,.45); --text: #f3e6ff; --amber: #ffcc66;
-  --w-earth: #ffb380; --w-government: #f7a983; --w-society: #ee9f88; --w-business: #e3968e; --w-media: #d78e95;
-  --w-network: #cc889d; --w-digital: #c084a6; --w-behaviour: #b481ae; --w-perception: #a97fb6; --w-physical: #9e7ebd; --w-atomic: #9e7ebd;
+  --bg: #01040c; --glass: rgba(3,14,30,.86); --glass-strong: rgba(3,14,30,.95); --glass-border: rgba(63,208,255,.22); --glass-border-hi: rgba(63,208,255,.5);
+  --accent: #3fd0ff; --accent-dim: rgba(63,208,255,.13); --accent-glow: rgba(63,208,255,.55); --text: #e6f6ff; --text-dim: rgba(214,238,255,.72); --amber: #ffc46b;
+  --w-earth: #7fe3ff; --w-government: #6fd6ff; --w-society: #62c8ff; --w-business: #58b9ff; --w-media: #58a8ff;
+  --w-network: #5e97ff; --w-digital: #6886ff; --w-behaviour: #7676ff; --w-perception: #8668ff; --w-physical: #965cff; --w-atomic: #965cff;
 }
-[data-theme="starship"] .glass { border-radius: 26px 8px 8px 26px; border-left: 12px solid var(--accent); box-shadow: inset 0 3px 0 -1px #cc99cc; }
-[data-theme="starship"] .hbtn { border-radius: 999px; border-color: transparent; background: rgba(204,153,204,.18); }
-[data-theme="starship"] .hbtn[aria-pressed="true"] { background: var(--accent); color: #000; }
+[data-theme="starship"] body {
+  background:
+    radial-gradient(1px 1px at 12% 18%, #fff8 50%, transparent), radial-gradient(1px 1px at 68% 9%, #fff6 50%, transparent),
+    radial-gradient(1px 1px at 84% 32%, #fff7 50%, transparent), radial-gradient(1px 1px at 33% 41%, #fff5 50%, transparent),
+    radial-gradient(1200px 380px at 50% 112%, rgba(63,208,255,.18), transparent 70%), var(--bg);
+}
+/* side consoles angle toward the chair; the centre is the viewscreen */
+[data-theme="starship"] .console-grid { perspective: 1800px; }
+[data-theme="starship"] .col-left { transform: rotateY(11deg); transform-origin: left center; }
+[data-theme="starship"] .col-right { transform: rotateY(-11deg); transform-origin: right center; }
+[data-theme="starship"] .viewscreen {
+  margin: 6px 4px; border: 2px solid rgba(63,208,255,.55); border-radius: 30px 30px 14px 14px;
+  box-shadow: 0 0 36px -8px var(--accent-glow), inset 0 0 70px -20px rgba(63,208,255,.35);
+}
+[data-theme="starship"] .viewscreen::before {
+  content: "MAIN VIEWER"; position: sticky; top: 0; z-index: 40; align-self: center; padding: 2px 14px; border-radius: 0 0 10px 10px;
+  font: 600 9.5px/1.6 var(--font-mono); letter-spacing: .3em; color: #001018; background: var(--accent); box-shadow: 0 0 16px var(--accent-glow);
+}
+/* console panels: lit top rail, side light bar, soft glow */
+[data-theme="starship"] .glass {
+  border-radius: 18px 18px 10px 10px; border-top: 3px solid var(--accent); border-left: 6px solid rgba(63,208,255,.45);
+  box-shadow: 0 0 26px -10px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,.06);
+}
+[data-theme="starship"] .hbtn { border-radius: 999px; border-color: rgba(63,208,255,.35); background: rgba(63,208,255,.08); }
+[data-theme="starship"] .hbtn[aria-pressed="true"] { background: var(--accent); color: #001018; box-shadow: 0 0 18px var(--accent-glow); }
+[data-theme="starship"] .hud-label { color: var(--accent); text-shadow: 0 0 8px var(--accent-glow); }
+[data-theme="starship"] header { border-bottom: 2px solid rgba(63,208,255,.4); box-shadow: 0 6px 30px -18px var(--accent-glow); }
+@media (prefers-reduced-motion: reduce) { [data-theme="starship"] .col-left, [data-theme="starship"] .col-right { transform: none; } }
 
 /* Neon grid: black, one electric cyan, glowing edges, a perspective floor */
 [data-theme="neon"] {
