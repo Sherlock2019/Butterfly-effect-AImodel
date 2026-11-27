@@ -1,4 +1,5 @@
 import { checkLogin, cookieHeader, isAdmin, makeSession } from "@/lib/admin/auth";
+import { cliEnabled } from "@/lib/admin/claude-cli";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +8,7 @@ const ipOf = (req: Request) => (req.headers.get("x-forwarded-for") || "").split(
 const secure = (req: Request) => (req.headers.get("x-forwarded-proto") || new URL(req.url).protocol.replace(":", "")) === "https";
 
 export async function GET(req: Request) {
-  return Response.json({ admin: isAdmin(req), serverKey: !!process.env.ANTHROPIC_API_KEY });
+  return Response.json({ admin: isAdmin(req), serverKey: !!process.env.ANTHROPIC_API_KEY, subscription: cliEnabled() });
 }
 
 export async function POST(req: Request) {

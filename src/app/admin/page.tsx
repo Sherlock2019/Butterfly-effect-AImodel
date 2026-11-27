@@ -109,7 +109,7 @@ export default function Admin() {
         <button type="button" className="hbtn !py-1 !text-[10px]" onClick={async () => { await fetch("/api/admin/login", { method: "DELETE" }); localStorage.removeItem("bf.admin"); setAdmin(false); }}>Sign out</button>
       </header>
       <p className="faint mt-2 text-[11.5px]">
-        Claude for the owner: {serverKey ? <span className="text-[var(--good)]">server key set: the chat and Claude engine work while you are signed in.</span> : <span className="text-[var(--amber)]">no server key yet (ANTHROPIC_API_KEY on the server). Until then, paste your key in ⚙ Settings.</span>}
+        Claude for the owner: {serverKey ? <span className="text-[var(--good)]">server API key set: the chat and Claude engine work while you are signed in.</span> : <span className="text-[var(--good)]">your Claude subscription (Claude Code signed in on the server) answers while you are signed in, within your plan&apos;s usage limits; visitors still need their own key.</span>}
         {" "}Your own visits are not counted while signed in.
       </p>
       {err && <p className="mt-3 text-[var(--bad)]">{err}</p>}

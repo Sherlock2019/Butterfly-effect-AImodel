@@ -6,6 +6,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { isAdmin, logHistory } from "@/lib/admin/auth";
+import { cliEnabled, runClaudeCli } from "@/lib/admin/claude-cli";
 
 export const dynamic = "force-dynamic";
 
@@ -31,8 +32,15 @@ export async function POST(req: Request) {
   // the visitor's own key, or the owner's server key when the owner is signed in (Shift+A)
   const apiKey = (b.apiKey ?? "").trim() || (owner ? process.env.ANTHROPIC_API_KEY ?? "" : "");
   const question = (b.question ?? "").trim().slice(0, 4000);
-  if (!apiKey) return Response.json({ ok: false, error: "No Claude API key: add yours in ⚙ Settings." }, { status: 400 });
   if (!question) return Response.json({ ok: false, error: "Empty question." }, { status: 400 });
+  if (!apiKey && owner && cliEnabled()) {
+    // owner without an API key: answer with the owner's Claude subscription (Claude Code CLI on the server)
+    const hist = (b.history ?? []).slice(-6).map((h) => `${h.role === "user" ? "Q" : "A"}: ${h.text.slice(0, 1500)}`).join("\n");
+    const r = await runClaudeCli(`ENGINE OUTPUT (current run):\n${(b.context ?? "No action has been analysed yet.").slice(0, 20000)}\n${hist ? `\nEARLIER IN THIS CHAT:\n${hist}\n` : ""}\nQUESTION: ${question}`, SYSTEM);
+    await logHistory({ ts: Date.now(), kind: "ask", model: "claude subscription (Claude Code)", who: "owner", input: question, output: (r.ok ? r.text : r.error).slice(0, 4000), ok: r.ok });
+    return Response.json(r.ok ? { ok: true, text: r.text || "(no answer)", model: "your Claude subscription" } : { ok: false, error: r.error });
+  }
+  if (!apiKey) return Response.json({ ok: false, error: "No Claude API key: add yours in ⚙ Settings." }, { status: 400 });
   const model: Model = (MODELS as readonly string[]).includes(b.model ?? "") ? (b.model as Model) : "claude-opus-5-5";
 
   const history: Anthropic.MessageParam[] = (b.history ?? []).slice(-8).map((h) => ({ role: h.role, content: h.text.slice(0, 4000) }));

@@ -10,7 +10,23 @@ import { Basis, GoalPill } from "../ui";
 import { WorldChip } from "./shared";
 import { ACTOR, CHANNEL, actorKindOf, extractAction, type Channel, type Trigger } from "@/lib/trigger";
 import { WORLDS, color } from "@/lib/worlds";
-import { claudeSettings } from "./Living";
+import { claudeSettings, openSettings } from "./Living";
+
+/** "Add your chatbot": opens ⚙ Settings; shows whether Claude answers (own key / owner subscription). */
+function ChatbotButton() {
+  const [state, setState] = useState<"none" | "key" | "owner">("none");
+  useEffect(() => {
+    const read = () => { const s = claudeSettings(); setState(s.key ? "key" : s.owner ? "owner" : "none"); };
+    read();
+    window.addEventListener("bf:settings-changed", read);
+    return () => window.removeEventListener("bf:settings-changed", read);
+  }, []);
+  return state === "none"
+    ? <button type="button" className="hbtn-primary w-full !py-2" onClick={openSettings}>✦ Add your chatbot · Claude answers your questions</button>
+    : <button type="button" className="hbtn w-full !justify-between !py-1.5 !text-[10px]" onClick={openSettings}>
+        <span>✦ Claude chatbot on · {state === "key" ? "your API key" : "owner (your subscription)"}</span><span className="faint">change</span>
+      </button>;
+}
 
 export interface AnalyzeOutcome { ok: boolean; text: string; engine: "live" | "offline" | "error"; detail?: string }
 
@@ -223,6 +239,7 @@ export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission
 
       {/* prompt */}
       <form className="flex flex-col gap-2 border-b hairline p-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <ChatbotButton />
         <p className="hud-label !text-[var(--action)]">⚡ The trigger · how does the action arrive?</p>
         <div className="flex flex-wrap gap-1" role="tablist" aria-label="Input channel">
           {(["chat", "email", "article", "image", "video", "sound"] as Channel[]).map((c) => (

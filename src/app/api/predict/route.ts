@@ -7,6 +7,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { jsonSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/json-schema";
 import { isAdmin, logHistory } from "@/lib/admin/auth";
+import { cliEnabled, runClaudeCli } from "@/lib/admin/claude-cli";
 
 export const dynamic = "force-dynamic";
 
@@ -86,10 +87,21 @@ export async function POST(req: Request) {
   const owner = isAdmin(req);
   const apiKey = (b.apiKey ?? "").trim() || (owner ? process.env.ANTHROPIC_API_KEY ?? "" : "");
   const text = (b.text ?? "").trim().slice(0, 2000);
-  if (!apiKey) return Response.json({ ok: false, error: "No Claude API key: add yours in ⚙ Settings." }, { status: 400 });
   if (!text) return Response.json({ ok: false, error: "Empty action." }, { status: 400 });
   const model = MODELS.includes(b.model ?? "") ? b.model! : "claude-opus-5-5";
   const ctx = (b.context ?? []).slice(0, 10).map((c) => `- ${c.slice(0, 300)}`).join("\n");
+  if (!apiKey && owner && cliEnabled()) {
+    // owner without an API key: predict with the owner's Claude subscription (Claude Code CLI on the server)
+    const r = await runClaudeCli(`ACTION OR EVENT: ${text}${ctx ? `\nCONTEXT:\n${ctx}` : ""}\n\nReply with the JSON object only.`, SYSTEM, SCHEMA);
+    const p = r.ok ? (r.json as { summary?: string; direct?: { world: string }[]; consequences?: { order: number }[] } | undefined) : undefined;
+    const valid = !!p && Array.isArray(p.direct) && p.direct.length > 0 && Array.isArray(p.consequences);
+    const summary = valid ? `${p!.summary} · direct: ${p!.direct!.map((d) => d.world).join(", ")} · ${p!.consequences!.length} effects` : r.ok ? "unreadable" : r.error;
+    await logHistory({ ts: Date.now(), kind: "predict", model: "claude subscription (Claude Code)", who: "owner", input: text, output: summary, ok: valid });
+    if (!r.ok) return Response.json({ ok: false, error: r.error });
+    if (!valid) return Response.json({ ok: false, error: "Claude's answer could not be read." });
+    return Response.json({ ok: true, prediction: p, model: "your Claude subscription" });
+  }
+  if (!apiKey) return Response.json({ ok: false, error: "No Claude API key: add yours in ⚙ Settings." }, { status: 400 });
 
   const client = new Anthropic({ apiKey, maxRetries: 1 });
   try {

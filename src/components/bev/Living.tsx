@@ -88,8 +88,16 @@ export const claudeSettings = () => ({
   model: typeof window === "undefined" ? CLAUDE_MODELS[0].id : localStorage.getItem("bf.claude.model") ?? CLAUDE_MODELS[0].id,
 });
 
+/** Open ⚙ Settings from anywhere (e.g. the chat's "Add your chatbot" button). */
+export const openSettings = () => window.dispatchEvent(new Event("bf:open-settings"));
+
 export function SettingsButton() {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const on = () => setOpen(true);
+    window.addEventListener("bf:open-settings", on);
+    return () => window.removeEventListener("bf:open-settings", on);
+  }, []);
   const [key, setKey] = useState("");
   const [model, setModel] = useState(CLAUDE_MODELS[0].id);
   const [saved, setSaved] = useState(false);
@@ -98,6 +106,7 @@ export function SettingsButton() {
   const save = () => {
     if (key.trim()) localStorage.setItem("bf.claude.key", key.trim()); else localStorage.removeItem("bf.claude.key");
     localStorage.setItem("bf.claude.model", model);
+    window.dispatchEvent(new Event("bf:settings-changed"));
     setSaved(true); setTimeout(() => setSaved(false), 1500);
   };
   const check = async () => {
@@ -122,10 +131,10 @@ export function SettingsButton() {
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <button type="button" className="hbtn-primary !py-1.5" onClick={save}>{saved ? "Saved ✓" : "Save"}</button>
               <button type="button" className="hbtn !py-1.5" onClick={check} disabled={!key.trim()}>Test key</button>
-              <button type="button" className="hbtn !py-1.5" onClick={() => { setKey(""); localStorage.removeItem("bf.claude.key"); }}>Forget key</button>
+              <button type="button" className="hbtn !py-1.5" onClick={() => { setKey(""); localStorage.removeItem("bf.claude.key"); window.dispatchEvent(new Event("bf:settings-changed")); }}>Forget key</button>
               {test && <span className="mono text-[11px]">{test}</span>}
             </div>
-            <p className="faint mt-3 text-[10.5px] leading-snug">Your key stays in this browser (local storage) and is sent to this site&apos;s server only to call Claude for your question; the server does not save or log it. Usage is billed to your Anthropic account. Get a key at console.anthropic.com.</p>
+            <p className="faint mt-3 text-[10.5px] leading-snug">Your key stays in this browser (local storage) and is sent to this site&apos;s server only to call Claude for your question; the server does not save or log it. Usage is billed to your Anthropic account. Get a key at console.anthropic.com/settings/keys. Site owner: sign in with Shift+A and leave this empty to use your own Claude subscription instead.</p>
           </div>
         </div>
       )}
