@@ -80,7 +80,7 @@ export default function Console() {
   const [dock, setDock] = useState(false);
   const [ripple, setRipple] = useState(0);
   const [sim, setSim] = useState(false);
-  const [rtab, setRtab] = useState<"events" | "scenarios">("events");
+  const [rtab, setRtab] = useState<"events" | "scenarios" | "chat">("events");
   /** Claude's prediction for the current custom action / real-world event (null = prototype rules). */
   const [claude, setClaude] = useState<{ p: ClaudePrediction; model: string } | null>(null);
   const pm = usePolymarket();
@@ -626,7 +626,7 @@ export default function Console() {
                     the world it directly impacts, then possible consequences in any of ten worlds, each with the rule, assumptions and source behind it.
                   </p>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <button type="button" className="hbtn" onClick={() => { setTab("console"); setTimeout(() => document.getElementById("action-prompt")?.focus(), 50); }}>Write your own action</button>
+                    <button type="button" className="hbtn" onClick={() => { setTab("console"); setRtab("chat"); setTimeout(() => document.getElementById("action-prompt")?.focus(), 50); }}>Write your own action</button>
                     <button type="button" className="hbtn" onClick={runDemo} disabled={!data || busy}>▶ Run demo (engine output)</button>
                   </div>
                   <p className="faint mt-3 text-[11.5px]">Pick a scenario on the right (one per world) or describe an action. Select a world on the left to change the view.</p>
@@ -659,10 +659,11 @@ export default function Console() {
           <div className="flex gap-1 border-b hairline px-3 pt-3 pb-2" role="tablist" aria-label="Sources">
             <button type="button" role="tab" aria-selected={rtab === "events"} aria-pressed={rtab === "events"} className="hbtn flex-1 !px-2 !py-1 !text-[10px]" onClick={() => setRtab("events")}>Real world events · Polymarket</button>
             <button type="button" role="tab" aria-selected={rtab === "scenarios"} aria-pressed={rtab === "scenarios"} className="hbtn flex-1 !px-2 !py-1 !text-[10px]" onClick={() => setRtab("scenarios")}>Test scenarios ({CATALOG.length})</button>
+            <button type="button" role="tab" aria-selected={rtab === "chat"} aria-pressed={rtab === "chat"} className="hbtn flex-1 !px-2 !py-1 !text-[10px]" onClick={() => setRtab("chat")}>✦ Chatbot</button>
           </div>
           {rtab === "events" && <RealWorldEvents pm={pm} onMore={() => { setSim(true); setTab("view"); }}
             onPick={(q, topic) => { setTab("view"); setSim(false); analyze(q, ["source: Polymarket market (real-world event, traders' odds)"], { actor: actorKindOf(q), channel: "article", source: q }, { place: placeForMarket(q, topic), world: topicWorld(topic) }); }} />}
-          <ConsoleChat showScenarios={rtab === "scenarios"} engineContext={engineContext} active={scenario?.id ?? null} pathway={pathway} setPathway={setPathway} onScenario={(s) => pickScenario(s)} onMission={runMission}
+          <ConsoleChat showScenarios={rtab === "scenarios"} showChat={rtab === "chat"} engineContext={engineContext} active={scenario?.id ?? null} pathway={pathway} setPathway={setPathway} onScenario={(s) => pickScenario(s)} onMission={runMission}
             onAnalyze={analyze} r={null} phrase={custom ? phrase : null} busy={busy} live={live.text} liveReason={live.reason} current={scenario} />          {engine.state === "ok" && (
             <div className="border-t hairline">
               <p className="hud-label px-4 pt-3 !text-[var(--accent)]">{engine.source === "authored" ? "Authored mission · result" : "Recorded example · result"} <span className={`prov ml-1 ${engine.source === "authored" ? "prov-ill" : "prov-engine"}`}>{engine.source === "authored" ? "illustrative" : "recorded · bundled"}</span></p>

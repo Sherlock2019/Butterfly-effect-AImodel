@@ -48,7 +48,9 @@ const EXAMPLES: Record<Channel, string> = {
   sensor: EXAMPLE,
 };
 
-export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission, onAnalyze, busy, current, phrase, engineContext = "", showScenarios = true }: {
+export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission, onAnalyze, busy, current, phrase, engineContext = "", showScenarios = true, showChat = true }: {
+  /** Show the conversation + input (the right panel's "Chatbot" tab). */
+  showChat?: boolean;
   /** Show the authored test-scenario list (the right panel's "Test scenarios" tab). */
   showScenarios?: boolean;
   /** The current engine run as text, handed to Claude when the visitor asks a question. */
@@ -194,6 +196,8 @@ export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission
         </details>
       </div>
 
+      {/* the "Chatbot" tab: conversation, input and routing (kept mounted so the chat history survives tab switches) */}
+      <div className={showChat ? "contents" : "hidden"}>
       {/* conversation */}
       <div className="border-b hairline p-3">
         <h2 className="hud-label mb-1.5 !text-[var(--accent)]">Your action · conversation</h2>
@@ -302,6 +306,7 @@ export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission
           {phrase && !phrase.phrase && <p className="mt-1.5 text-[11px] text-[var(--amber)]">{phrase.note}: the world was picked from the words only. Start NPLM to translate actions into phrases.</p>}
         </div>
         <p className="faint mt-1 text-[10.5px]">NPLM turns any trigger (typed, email, article, or the description of an image, video or sound) into this phrase; ACMP&apos;s rules then pick the directly affected world.</p>
+      </div>
       </div>
     </div>
   );
