@@ -44,6 +44,9 @@ const TOPICS: Record<string, { label: string; world: TopWorldId }> = {
   science: { label: "Science", world: "physical" },
 };
 
+/** The world a market topic points to when the word router has no rule for its question. */
+export const topicWorld = (topic: string): TopWorldId | null => TOPICS[topic]?.world ?? null;
+
 /** The world a market most affects: ACMP's router on the question; if no rule matches, the topic's world. */
 function worldOf(m: PmMarket): { world: TopWorldId; how: string } {
   const r = route({ text: m.question });
@@ -53,7 +56,7 @@ function worldOf(m: PmMarket): { world: TopWorldId; how: string } {
 export function MarketSim({ pm, onSimulate, onClose }: {
   pm: Pm;
   /** Run "this market resolves YES / NO" through the cascade. */
-  onSimulate: (text: string, question: string, yes: boolean) => void;
+  onSimulate: (text: string, question: string, yes: boolean, topic: string) => void;
   onClose: () => void;
 }) {
   const [topic, setTopic] = useState("all");
@@ -109,8 +112,8 @@ export function MarketSim({ pm, onSimulate, onClose }: {
               </div>
               <p className="faint text-[10.5px]" title={how}>moves → <span className="dim">{w.icon} {w.name}</span> · {how}</p>
               <div className="flex gap-1.5">
-                <button type="button" className="hbtn flex-1 !py-1.5 !text-[10.5px]" onClick={() => onSimulate(m.question, m.question, true)} title="Simulate: this happens">Yes — simulate</button>
-                <button type="button" className="hbtn flex-1 !py-1.5 !text-[10.5px]" onClick={() => onSimulate(`It does not happen: ${m.question}`, m.question, false)} title="Simulate: this does not happen">No — simulate</button>
+                <button type="button" className="hbtn flex-1 !py-1.5 !text-[10.5px]" onClick={() => onSimulate(m.question, m.question, true, m.topic)} title="Simulate: this happens">Yes — simulate</button>
+                <button type="button" className="hbtn flex-1 !py-1.5 !text-[10.5px]" onClick={() => onSimulate(`It does not happen: ${m.question}`, m.question, false, m.topic)} title="Simulate: this does not happen">No — simulate</button>
               </div>
               <p className="mono faint flex justify-between text-[9.5px]"><span>{money(m.volume)} vol · {TOPICS[m.topic]?.label ?? m.topic}</span><span>ends {date(m.end)}</span></p>
             </li>
@@ -127,14 +130,14 @@ export function MarketSim({ pm, onSimulate, onClose }: {
 }
 
 /* ---------------- Real world events (right panel): Polymarket as the live source of world events ---------------- */
-export function RealWorldEvents({ pm, onPick, onMore }: { pm: Pm; onPick: (question: string) => void; onMore: () => void }) {
+export function RealWorldEvents({ pm, onPick, onMore }: { pm: Pm; onPick: (question: string, topic: string) => void; onMore: () => void }) {
   const [open, setOpen] = useState(true);
   const [topic, setTopic] = useState("all");
   const list = pm.state === "ok" ? pm.markets.filter((m) => topic === "all" || m.topic === topic).slice(0, 8).map((m) => ({ m, w: worldById(worldOf(m).world) })) : [];
   return (
     <section className="border-b hairline px-4 py-3" aria-label="Real world events">
       <header className="flex items-center justify-between gap-2">
-        <h2 className="hud-label !text-[var(--accent)]">Real world events · live</h2>
+        <h2 className="hud-label !text-[var(--accent)]">Real world events · from Polymarket, real time</h2>
         <span className="flex items-center gap-2">
           <span className="mono faint text-[9.5px]">{pm.state === "ok" ? `Polymarket · ${new Date(pm.at).toLocaleTimeString()}` : pm.state === "loading" ? "listening…" : "offline"}</span>
           <button type="button" className="faint text-[10px] hover:text-[var(--text)]" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "collapse" : "expand"}</button>
@@ -142,7 +145,7 @@ export function RealWorldEvents({ pm, onPick, onMore }: { pm: Pm; onPick: (quest
       </header>
       {open && (
         <>
-          <p className="faint mt-1 text-[11px] leading-snug">Events the world is betting on right now. Click one to run it through the ten worlds (Claude predicts each layer when your key is set in ⚙ Settings); the % is traders&apos; odds that it happens.</p>
+          <p className="faint mt-1 text-[11px] leading-snug">Events the world is betting on right now, refreshed every minute from Polymarket. Click one: the Earth flies to where it plays out and the event runs through the ten worlds (Claude predicts each layer when a key is set); the % is traders&apos; odds that it happens.</p>
           <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="Event topic">
             {[["all", "All"], ...Object.entries(TOPICS).map(([k, v]) => [k, v.label])].map(([k, l]) => (
               <button key={k} type="button" className="hbtn !px-2 !py-0.5 !text-[9.5px]" aria-pressed={topic === k} onClick={() => setTopic(k)}>{l}</button>
@@ -152,7 +155,7 @@ export function RealWorldEvents({ pm, onPick, onMore }: { pm: Pm; onPick: (quest
           <ul className="mt-2 flex flex-col gap-1">
             {list.map(({ m, w }) => (
               <li key={m.id}>
-                <button type="button" onClick={() => onPick(m.question)} className="glass-flat flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:ring-1 hover:ring-[var(--accent)]" title={`Run through the worlds · moves ${w.name}`}>
+                <button type="button" onClick={() => onPick(m.question, m.topic)} className="glass-flat flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:ring-1 hover:ring-[var(--accent)]" title={`Run through the worlds · moves ${w.name}`}>
                   <span aria-hidden className="text-[14px]">{w.icon}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[12px] font-medium">{m.question}</span>

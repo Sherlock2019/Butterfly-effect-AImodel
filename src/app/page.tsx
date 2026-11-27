@@ -27,12 +27,13 @@ import { WorldNav } from "@/components/bev/WorldNav";
 import { GenericVisual, PhysicalVisual, ViewFrame } from "@/components/bev/WorldViews";
 import { ActionStage3D, type Stage3D } from "@/components/bev/ActionStage3D";
 import { claudeNodes, primaryWorld, type ClaudePrediction } from "@/lib/claude-engine";
+import { placeForMarket, type MarketPlace } from "@/lib/market-places";
 import { SettingsButton, claudeSettings, SolarSystem, SoundButton, Splitter, ThemeMenu, rippleChime, usePersisted, useTheme } from "@/components/bev/Living";
-import { MarketSim, RealWorldEvents, TimeTravel, usePolymarket, type Horizon } from "@/components/bev/Future";
+import { MarketSim, RealWorldEvents, TimeTravel, topicWorld, usePolymarket, type Horizon } from "@/components/bev/Future";
 import { isScene3D, sceneForText } from "@/lib/physics-scenes";
 import { STACK, phraseDna, viewOf, viewOfRings, type ButterflyView, type Hit } from "@/lib/butterfly";
 import { propagate, worldMarks, type Seed } from "@/lib/cascade";
-import { scenarioById, type Scenario } from "@/lib/catalog";
+import { CATALOG, scenarioById, type Scenario } from "@/lib/catalog";
 import { connectionsWithin, runScenario } from "@/lib/scope";
 import { ACTOR, CHANNEL, actorKindOf, type Trigger } from "@/lib/trigger";
 import { dnaFromFrame, type NplmPhrase } from "@/lib/nplm";
@@ -57,7 +58,9 @@ type Engine =
   | { state: "ok"; r: PhraseResult; view: ButterflyView; source: "live" | "bundled" | "authored" }
   | { state: "error"; error: string };
 
-interface Custom { text: string; route: RouteResult; seeds: Seed[] }
+/** market: set when the action is a live Polymarket event (the globe flies to where it plays out). */
+interface Custom { text: string; route: RouteResult; seeds: Seed[]; market?: Market }
+type Market = { place: MarketPlace | null; world: TopWorldId | null };
 type Tab = "worlds" | "view" | "cascade" | "console";
 
 export default function Console() {
@@ -77,6 +80,7 @@ export default function Console() {
   const [dock, setDock] = useState(false);
   const [ripple, setRipple] = useState(0);
   const [sim, setSim] = useState(false);
+  const [rtab, setRtab] = useState<"events" | "scenarios">("events");
   /** Claude's prediction for the current custom action / real-world event (null = prototype rules). */
   const [claude, setClaude] = useState<{ p: ClaudePrediction; model: string } | null>(null);
   const pm = usePolymarket();
@@ -292,7 +296,7 @@ export default function Console() {
     if (token === run.current) setStage(null);
   }, []);
 
-  const analyze = useCallback(async (text: string, context: string[], trigger?: Trigger): Promise<AnalyzeOutcome> => {
+  const analyze = useCallback(async (text: string, context: string[], trigger?: Trigger, market?: Market): Promise<AnalyzeOutcome> => {
     const token = ++run.current;
     reset();
     setScenario(null);
@@ -315,14 +319,31 @@ export default function Console() {
     if (token !== run.current) return { ok: false, engine: "offline", text: "Superseded by a newer action." };
     setPhrase(ph ? { phrase: ph, note: null } : { phrase: null, note: nplmNote });
     // step 2: ACMP's rules pick the directly affected world from the phrase (or the words alone)
-    const rr = route({ text, verb: ph?.verb ?? null, objects: ph?.objects ?? null });
+    const r0 = route({ text, verb: ph?.verb ?? null, objects: ph?.objects ?? null });
+    // a market question the word rules can't classify takes its Polymarket topic's world (said in `why`)
+    const rr: RouteResult = r0.fallback && market?.world
+      ? { ...r0, world: market.world, scale: undefined, rule: "polymarket.topic", why: `no word rule matched; Polymarket topic → ${worldById(market.world).name}`, fallback: false }
+      : r0;
     const tg = trigger ?? { actor: actorKindOf(text), channel: "chat" as const, source: text };
     const seeds: Seed[] = [{
       world: rr.world, scale: rr.scale, entity: "Your action:", change: short(text, 90), tags: rr.tags, provenance: "authored",
       assumptions: ["the action happens as described", `received as: ${CHANNEL[tg.channel].label.toLowerCase()}`, `actor (guessed from the words): ${ACTOR[tg.actor].label}`, ...context.map((c) => `context: ${c}`)],
     }];
-    setCustom({ text, route: rr, seeds });
-    setFocus(rr.world);
+    setCustom({ text, route: rr, seeds, market });
+    if (market) {
+      // a real-world event: show the Earth and fly to where it plays out
+      setFocus("earth");
+      const g = globe.current;
+      if (g) {
+        g.clear();
+        if (market.place) {
+          const p = market.place;
+          g.fly(p, Math.max(p.altitude * 6, 400000), 1.6, -90).then(() => { if (token === run.current) g.fly(p, p.altitude, 2.4, -55); });
+          g.pin({ id: "market", at: p, color: "#ff3b3b", size: 15, big: true, label: `⚡ ${p.name.toUpperCase()} · WHERE THIS EVENT PLAYS OUT (APPROX.)` });
+          g.pulse(p, "#ff3b3b", 4000);
+        } else g.home();
+      }
+    } else setFocus(rr.world);
     setScale(rr.scale ?? "human");
     setSelected("e1");
     // Claude as the prediction engine, when the visitor added a key in Settings
@@ -339,7 +360,7 @@ export default function Console() {
         const p = r.prediction as ClaudePrediction;
         setClaude({ p, model: r.model });
         const pw = primaryWorld(p);
-        if (pw) setFocus(pw);
+        if (pw && !market) setFocus(pw);
         setSelected("cl-d0");
         const worlds = new Set(p.consequences.map((c) => c.world));
         const byOrder = [1, 2, 3].map((o) => p.consequences.filter((c) => c.order === o).length);
@@ -462,6 +483,7 @@ export default function Console() {
         ? { key: `s-${scenario.id}-${pathway}`, scene: sc, how: "scenario", variant: pathway }
         : { key: `s-${scenario.id}`, scene: null, how: "scenario", note: where(scenario.world, scenario.scale) };
     }
+    if (custom?.market) return null; // real-world event: the globe shows where it happens, no staged 3D scene
     if (custom) {
       const m = sceneForText(custom.text);
       return m
@@ -478,7 +500,8 @@ export default function Console() {
   const frameProps = fw ? { world: fw, scale: fw === "physical" ? scale : undefined, direct, mark: marks[fw], nodes: worldNodes, all: nodes, selected, onSelect: select, actionLabel, s: scenario } : null;
 
   let centre: React.ReactNode = null;
-  if (fw && frameProps && scope && !scope.has(fw) && !forced.has(fw)) {
+  // for a real-world (Polymarket) event the Earth view is the map of where it happens, never "not impacted"
+  if (fw && frameProps && scope && !scope.has(fw) && !forced.has(fw) && !(fw === "earth" && custom?.market)) {
     const w = worldById(fw);
     centre = (
       <div className="grid h-full place-items-center p-6">
@@ -575,9 +598,9 @@ export default function Console() {
               style={horizon ? { filter: `sepia(${Math.min(0.5, horizon / 200)}) saturate(${1 + horizon / 160}) hue-rotate(-${horizon / 8}deg)` } : undefined}>
               <Globe ref={globe} look={look} onReady={() => setReady(true)} />
             </div>
-            {sim && <MarketSim pm={pm} onClose={() => setSim(false)} onSimulate={(text, q, yes) => {
+            {sim && <MarketSim pm={pm} onClose={() => setSim(false)} onSimulate={(text, q, yes, topic) => {
               setSim(false);
-              analyze(text, [`source: Polymarket market "${q}" (traders' odds)`, `simulated outcome: ${yes ? "YES" : "NO"}`], { actor: actorKindOf(text), channel: "article", source: q });
+              analyze(text, [`source: Polymarket market "${q}" (traders' odds)`, `simulated outcome: ${yes ? "YES" : "NO"}`], { actor: actorKindOf(text), channel: "article", source: q }, { place: placeForMarket(q, topic), world: topicWorld(topic) });
             }} />}
             {ripple > 0 && (
               <div key={ripple} className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden>
@@ -633,9 +656,13 @@ export default function Console() {
         {/* right: scenarios + conversation */}
         {!full && <Splitter label="Resize the console column" onDrag={(dx) => setRw((w) => Math.min(720, Math.max(320, w - dx)))} />}
         <aside className={`${full ? "!hidden" : tabCls("console")} col-right scroll min-h-0 min-w-0 flex-col overflow-y-auto overflow-x-hidden border-l hairline [overflow-wrap:anywhere]`}>
-          <RealWorldEvents pm={pm} onMore={() => { setSim(true); setTab("view"); }}
-            onPick={(q) => { setTab("view"); analyze(q, ["source: Polymarket market (real-world event, traders' odds)"], { actor: actorKindOf(q), channel: "article", source: q }); }} />
-          <ConsoleChat engineContext={engineContext} active={scenario?.id ?? null} pathway={pathway} setPathway={setPathway} onScenario={(s) => pickScenario(s)} onMission={runMission}
+          <div className="flex gap-1 border-b hairline px-3 pt-3 pb-2" role="tablist" aria-label="Sources">
+            <button type="button" role="tab" aria-selected={rtab === "events"} aria-pressed={rtab === "events"} className="hbtn flex-1 !px-2 !py-1 !text-[10px]" onClick={() => setRtab("events")}>Real world events · Polymarket</button>
+            <button type="button" role="tab" aria-selected={rtab === "scenarios"} aria-pressed={rtab === "scenarios"} className="hbtn flex-1 !px-2 !py-1 !text-[10px]" onClick={() => setRtab("scenarios")}>Test scenarios ({CATALOG.length})</button>
+          </div>
+          {rtab === "events" && <RealWorldEvents pm={pm} onMore={() => { setSim(true); setTab("view"); }}
+            onPick={(q, topic) => { setTab("view"); setSim(false); analyze(q, ["source: Polymarket market (real-world event, traders' odds)"], { actor: actorKindOf(q), channel: "article", source: q }, { place: placeForMarket(q, topic), world: topicWorld(topic) }); }} />}
+          <ConsoleChat showScenarios={rtab === "scenarios"} engineContext={engineContext} active={scenario?.id ?? null} pathway={pathway} setPathway={setPathway} onScenario={(s) => pickScenario(s)} onMission={runMission}
             onAnalyze={analyze} r={null} phrase={custom ? phrase : null} busy={busy} live={live.text} liveReason={live.reason} current={scenario} />          {engine.state === "ok" && (
             <div className="border-t hairline">
               <p className="hud-label px-4 pt-3 !text-[var(--accent)]">{engine.source === "authored" ? "Authored mission · result" : "Recorded example · result"} <span className={`prov ml-1 ${engine.source === "authored" ? "prov-ill" : "prov-engine"}`}>{engine.source === "authored" ? "illustrative" : "recorded · bundled"}</span></p>

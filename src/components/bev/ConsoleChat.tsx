@@ -32,7 +32,9 @@ const EXAMPLES: Record<Channel, string> = {
   sensor: EXAMPLE,
 };
 
-export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission, onAnalyze, busy, current, phrase, engineContext = "" }: {
+export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission, onAnalyze, busy, current, phrase, engineContext = "", showScenarios = true }: {
+  /** Show the authored test-scenario list (the right panel's "Test scenarios" tab). */
+  showScenarios?: boolean;
   /** The current engine run as text, handed to Claude when the visitor asks a question. */
   engineContext?: string;
   active: string | null; pathway: string; setPathway: (p: string) => void;
@@ -114,10 +116,10 @@ export function ConsoleChat({ active, pathway, setPathway, onScenario, onMission
 
   return (
     <div className="flex flex-col">
-      {/* scenarios */}
-      <div className="border-b hairline p-3">
+      {/* scenarios (the "Test scenarios" tab of the right panel) */}
+      <div className={`border-b hairline p-3 ${showScenarios ? "" : "hidden"}`}>
         <div className="mb-1.5 flex items-center justify-between">
-          <h2 className="hud-label !text-[var(--accent)]">Scenarios · by world ({CATALOG.length})</h2>
+          <h2 className="hud-label !text-[var(--accent)]">Test scenarios · by world ({CATALOG.length})</h2>
           <button type="button" className="faint text-[10.5px]" onClick={() => setShowAll((v) => !v)} aria-expanded={showAll}>{showAll ? "collapse" : `show all ${CATALOG.length}`}</button>
         </div>
         <div className="flex flex-col gap-1.5">
