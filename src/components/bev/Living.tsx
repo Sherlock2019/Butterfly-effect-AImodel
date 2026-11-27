@@ -7,6 +7,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ElectroMusic } from "@/lib/electro-music";
+import { ParadiseMusic } from "@/lib/paradise-music";
+import { SpaceMusic } from "@/lib/space-music";
 
 /* ---------------- themes ---------------- */
 export const THEMES = [
@@ -57,21 +59,41 @@ export function ThemeMenu({ theme, setTheme }: { theme: ThemeId; setTheme: (t: T
 }
 
 /* ---------------- soundtrack ---------------- */
-let music: ElectroMusic | null = null;
-export const rippleChime = () => music?.ripple();
+/** Soundtracks, all generated live in the browser (no recordings): a new ambient one, the electronic one, and
+ *  the portfolio site's "Paradise" soundtrack reused unchanged. */
+const TRACKS = [
+  { id: "space", label: "Space chill", make: () => new SpaceMusic() },
+  { id: "electro", label: "Electronic", make: () => new ElectroMusic() },
+  { id: "paradise", label: "Paradise (Myweb)", make: () => new ParadiseMusic(0.6) },
+] as const;
+type Player = { enable: () => unknown; disable: () => void; dispose: () => void; ripple?: () => void };
+let music: Player | null = null;
+export const rippleChime = () => music?.ripple?.();
 
 export function SoundButton() {
   const [on, setOn] = useState(false);
+  const [track, setTrack] = useState<string>("space");
+  useEffect(() => { const t = localStorage.getItem("bf.track"); if (t && TRACKS.some((x) => x.id === t)) setTrack(t); }, []);
   useEffect(() => () => { music?.dispose(); music = null; }, []);
+  const start = (id: string) => { music?.dispose(); music = TRACKS.find((x) => x.id === id)!.make(); music.enable(); };
   const toggle = () => {
-    if (!music) music = new ElectroMusic();
-    if (on) music.disable(); else music.enable();
+    if (on) music?.disable(); else start(track);
     setOn(!on);
   };
+  const pick = (id: string) => {
+    setTrack(id);
+    localStorage.setItem("bf.track", id);
+    if (on) start(id);
+  };
   return (
-    <button type="button" className="hbtn !px-2.5 !py-1 !text-[10px]" aria-pressed={on} onClick={toggle} title="Electronic soundtrack, generated in your browser">
-      {on ? "♪ Sound on" : "♪ Sound off"}
-    </button>
+    <span className="flex items-center">
+      <button type="button" className="hbtn !rounded-r-none !px-2.5 !py-1 !text-[10px]" aria-pressed={on} onClick={toggle} title="Soundtrack, generated in your browser">
+        {on ? "♪ Sound on" : "♪ Sound off"}
+      </button>
+      <select className="hbtn !rounded-l-none !border-l-0 !px-1.5 !py-1 !text-[10px]" value={track} onChange={(e) => pick(e.target.value)} aria-label="Soundtrack">
+        {TRACKS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+      </select>
+    </span>
   );
 }
 
